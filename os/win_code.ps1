@@ -164,6 +164,23 @@ function antigravity_ide_install_extensions_from_txt {
     antigravity_ide_install_extensions -extensions $extensions
 }
 
+function antigravity_ide_uninstall_extension_all {
+    $executable = _antigravity_ide_get_executable
+    if (-not $executable) {
+        return
+    }
+    $prev_count = -1
+    while ($true) {
+        $installed = @(& $executable --list-extensions 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[^\s]+\.[^\s]+$' })
+        if ($installed.Count -eq 0 -or $installed.Count -eq $prev_count) {
+            break
+        }
+        $prev_count = $installed.Count
+        $cli_args = foreach ($ext in $installed) { '--uninstall-extension'; $ext }
+        & $executable @cli_args
+    }
+}
+
 function antigravity_ide_open_wsl_auto {
     param(
         [Parameter(Position = 0)] [string]$folder_path = (Get-Location).ProviderPath,

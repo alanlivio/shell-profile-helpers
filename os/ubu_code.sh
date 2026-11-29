@@ -199,6 +199,31 @@ antigravity_ide_install_extensions_from_txt() {
     antigravity_ide_install_extensions "${extensions[@]}"
 }
 
+antigravity_ide_uninstall_extension_all() {
+    local executable
+    executable="$(_antigravity_ide_server_executable)"
+    if [[ -z "$executable" || ! -x "$executable" ]]; then
+        return 1
+    fi
+    local prev_count=-1
+    while true; do
+        local installed=()
+        local ext
+        while IFS= read -r ext; do
+            [[ "$ext" =~ ^[^[:space:]]+\.[^[:space:]]+$ ]] && installed+=("$ext")
+        done < <("$executable" --list-extensions 2>/dev/null)
+        if (( ${#installed[@]} == 0 || ${#installed[@]} == prev_count )); then
+            break
+        fi
+        prev_count=${#installed[@]}
+        local cli_args=()
+        for ext in "${installed[@]}"; do
+            cli_args+=(--uninstall-extension "$ext")
+        done
+        "$executable" "${cli_args[@]}" 2>/dev/null || true
+    done
+}
+
 antigravity_ide_open_wsl_auto() {
     local executable
     executable="$(_antigravity_ide_client_executable)" || return 1
