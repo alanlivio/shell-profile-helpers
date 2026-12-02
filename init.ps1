@@ -4,7 +4,14 @@ $global:HELPERS_DIR = $_sph_dir
 
 function log_msg { Write-Host -ForegroundColor DarkYellow "--" ($args -join " ") }
 function log_error { Write-Host -ForegroundColor DarkRed "--" ($args -join " ") }
-function ps_reload_profile { if (Test-Path $PROFILE.CurrentUserCurrentHost) { . $PROFILE.CurrentUserCurrentHost } }
+function ps_reload_profile {
+    if (Test-Path $PROFILE.CurrentUserCurrentHost) {
+        . $PROFILE.CurrentUserCurrentHost
+        Get-ChildItem Function:\ | Where-Object { $_.ScriptBlock.File -and -not $_.Module } | ForEach-Object {
+            Set-Item -Path "Function:\global:$($_.Name)" -Value $_.ScriptBlock
+        }
+    }
+}
 function ps_is_running_as_sudo { ([System.Security.Principal.WindowsPrincipal] [System.Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator) }
 function ps_func_show($name) { Get-Content "Function:\$name" }
 function Update-ShellProfileHelpers { git -C $global:SPH_DIR pull --ff-only }
