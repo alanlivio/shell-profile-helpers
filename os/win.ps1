@@ -1678,3 +1678,48 @@ function ps_aliases_python_scripts($folder) {
         }
     }
 }
+
+function _ps_which() {
+    $all = $false
+    $names = @()
+    foreach ($arg in $args) {
+        if ($arg -eq '-a' -or $arg -eq '--all') {
+            $all = $true
+        } else {
+            $names += "$arg"
+        }
+    }
+    if ($names.Count -eq 0) {
+        $global:LASTEXITCODE = 1
+        return
+    }
+    $exit_code = 0
+    foreach ($name in $names) {
+        $cmds = @(if ($all) {
+            Get-Command -Name $name -All -ErrorAction SilentlyContinue
+        } else {
+            Get-Command -Name $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        })
+        if ($cmds.Count -eq 0) {
+            $exit_code = 1
+            continue
+        }
+        $cmds | ForEach-Object {
+            $target = if ($_.CommandType -eq 'Alias' -and $_.ResolvedCommand) { $_.ResolvedCommand } else { $_ }
+            if ($target.Path) {
+                $target.Path
+            } elseif ($target.ScriptBlock.File) {
+                $target.ScriptBlock.File
+            } elseif ($target.Source) {
+                "$($target.Source)\$($target.Name)"
+            } else {
+                $target.Definition
+            }
+        } | Select-Object -Unique
+    }
+    $global:LASTEXITCODE = $exit_code
+}
+
+function ps_alias_which() {
+    Set-Alias -Name which -Value _ps_which -Scope Global -Option AllScope -Force
+}
