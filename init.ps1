@@ -13,7 +13,7 @@ function ps_reload_profile {
     }
 }
 function ps_is_running_as_sudo { ([System.Security.Principal.WindowsPrincipal] [System.Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator) }
-function ps_func_show($name) { Get-Content "Function:\$name" }
+function type_ps_func($name) { Get-Content "Function:\$name" }
 function Update-ShellProfileHelpers { git -C $global:SPH_DIR pull --ff-only }
 
 if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) {
