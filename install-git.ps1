@@ -2,6 +2,17 @@ $ErrorActionPreference = "Stop"
 
 function log_msg { Write-Host -ForegroundColor DarkYellow "--" ($args -join " ") }
 
+$gitDir = "$env:LOCALAPPDATA\Programs\Git"
+$ucrt64 = Join-Path $gitDir "ucrt64"
+$mingw64 = Join-Path $gitDir "mingw64"
+
+if (Test-Path -LiteralPath $mingw64) {
+    $mingwItem = Get-Item -LiteralPath $mingw64 -Force
+    if ($mingwItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        [System.IO.Directory]::Delete($mingw64)
+    }
+}
+
 log_msg "Installing Git via WinGet..."
 
 $wingetArgs = @(
@@ -18,15 +29,6 @@ $wingetArgs = @(
 )
 
 & winget @wingetArgs
-
-$gitDir = "$env:LOCALAPPDATA\Programs\Git"
-
-$ucrt64 = Join-Path $gitDir "ucrt64"
-$mingw64 = Join-Path $gitDir "mingw64"
-
-if ((Test-Path $ucrt64) -and -not (Test-Path $mingw64)) {
-    New-Item -ItemType Junction -Path $mingw64 -Target $ucrt64 -Force | Out-Null
-}
 
 if (-not (Test-Path (Join-Path $mingw64 "bin\git-credential-manager.exe"))) {
     $srcGcm = Join-Path $ucrt64 "bin\git-credential-manager.exe"
