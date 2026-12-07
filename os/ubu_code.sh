@@ -15,13 +15,28 @@ _wsl_auto_open() {
         "$executable" "$@"
         return $?
     fi
+    if [[ -z "${WSL_INTEROP:-}" && -d /run/WSL ]]; then
+        local interop
+        interop="$(find /run/WSL -maxdepth 1 -name '*_interop' -type s 2>/dev/null | head -n 1)"
+        [[ -n "$interop" ]] && export WSL_INTEROP="$interop"
+    fi
     local folder_path="${1:-.}"
+    if [[ "$folder_path" == "~"* ]]; then
+        folder_path="${folder_path/#\~/$HOME}"
+    fi
+    if [[ -d "$folder_path" ]]; then
+        local base_name ws_file=""
+        base_name="$(basename "$(cd -- "$folder_path" >/dev/null 2>&1 && pwd -P)")"
+        if [[ -f "$folder_path/$base_name.code-workspace" ]]; then
+            ws_file="$folder_path/$base_name.code-workspace"
+        else
+            ws_file="$(find "$folder_path" -maxdepth 1 -type f -name '*.code-workspace' 2>/dev/null | sort | head -n 1)"
+        fi
+        [[ -n "$ws_file" ]] && folder_path="$ws_file"
+    fi
     local is_file=false
     if [[ -f "$folder_path" ]]; then
         is_file=true
-    fi
-    if [[ "$folder_path" == "~"* ]]; then
-        folder_path="${folder_path/#\~/$HOME}"
     fi
     if type wslpath >/dev/null 2>&1 && [[ "$folder_path" != \\\\* && "$folder_path" != //* && ! "$folder_path" =~ ^[a-zA-Z]: ]]; then
         folder_path="$(wslpath -a -w "$folder_path" 2>/dev/null || echo "$folder_path")"
@@ -39,12 +54,12 @@ _wsl_auto_open() {
         local distro_name="${BASH_REMATCH[2]}"
         local linux_path="/${BASH_REMATCH[3]//\\//}"
         if [[ "$is_file" == true ]]; then
-            "$executable" --file-uri "vscode-remote://wsl+$distro_name$linux_path" "${@:2}"
+            "$executable" --file-uri "vscode-remote://wsl+$distro_name$linux_path" "${@:2}" </dev/null
         else
-            "$executable" --folder-uri "vscode-remote://wsl+$distro_name$linux_path" "${@:2}"
+            "$executable" --folder-uri "vscode-remote://wsl+$distro_name$linux_path" "${@:2}" </dev/null
         fi
     else
-        "$executable" "$folder_path" "${@:2}"
+        "$executable" "$folder_path" "${@:2}" </dev/null
     fi
 }
 

@@ -21,6 +21,18 @@ function _win_wsl_auto {
         return
     }
     $resolved_path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($folder_path)
+    if (Test-Path -LiteralPath $resolved_path -PathType Container) {
+        $dir_name = Split-Path -Path $resolved_path -Leaf
+        $preferred_ws = Join-Path -Path $resolved_path -ChildPath "$dir_name.code-workspace"
+        if (Test-Path -LiteralPath $preferred_ws -PathType Leaf) {
+            $resolved_path = $preferred_ws
+        } else {
+            $ws_file = Get-ChildItem -LiteralPath $resolved_path -Filter '*.code-workspace' -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
+            if ($ws_file) {
+                $resolved_path = $ws_file.FullName
+            }
+        }
+    }
     $is_file = if (Test-Path -LiteralPath $resolved_path) {
         Test-Path -LiteralPath $resolved_path -PathType Leaf
     } else {
