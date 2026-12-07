@@ -262,5 +262,17 @@ EOF
                 } >>/etc/wsl.conf
             fi
         }
+
+        _wsl_alias_exe() {
+            local name="$1" found="$2" quoted=""
+            [[ -x "$found" ]] || found="$(command -v "${name}.exe" 2>/dev/null || true)"
+            [[ -x "$found" ]] || found="$(find /mnt/c/Windows -maxdepth 3 -iname "${name}.exe" -type f 2>/dev/null | head -n 1)"
+            [[ -x "$found" ]] || return 1
+            printf -v quoted '%q' "$found"
+            eval "alias ${name}=$quoted ${name}.exe=$quoted"
+        }
+
+        wsl_alias_powershell() { _wsl_alias_exe powershell "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"; }
+        wsl_alias_explorer() { _wsl_alias_exe explorer "/mnt/c/Windows/explorer.exe"; }
     fi
 fi
