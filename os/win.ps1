@@ -1327,22 +1327,33 @@ function win_declutter_explorer_listing_files() {
     log_msg "win_declutter_explorer_listing_files"
     $explorer_key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer"
     $advanced_key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
-    $shell_key = 'HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell' 
+    $shell_key = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell'
     
     Set-ItemProperty -Path $explorer_key -Name "ShowFrequent" -Value 0 -Type Dword
     Set-ItemProperty -Path $explorer_key -Name "ShowRecent" -Value 0 -Type Dword
     Set-ItemProperty -Path $explorer_key -Name "ShowRecommendations" -Value 0 -Type Dword
-    Set-ItemProperty -Path $explorer_key -Name "HideFileExt" -Value 0 -Type Dword
+    Set-ItemProperty -Path $explorer_key -Name "ShowCloudFilesInQuickAccess" -Value 0 -Type Dword
     Set-ItemProperty -Path $explorer_key -Name "DisableGraphRecentItems" -Value 1 -Type Dword
+    Set-ItemProperty -Path $advanced_key -Name "HideFileExt" -Value 0 -Type Dword
     Set-ItemProperty -Path $advanced_key -Name "ShowAccountBasedInsights" -Value 0 -Type Dword
+    Set-ItemProperty -Path $advanced_key -Name "ShowSyncProviderNotifications" -Value 0 -Type Dword
     Set-ItemProperty -Path $advanced_key -Name "Start_TrackDocs" -Value 0 -Type Dword
     Set-ItemProperty -Path $advanced_key -Name "Start_TrackDocsInJumpLists" -Value 0 -Type Dword
     Set-ItemProperty -Path $advanced_key -Name "ShowRecommendedFiles" -Value 0 -Type Dword
-    Set-ItemProperty -Path $advanced_key -Name "LaunchTo" -Value 1 -Type Dword # This PC
+    Set-ItemProperty -Path $advanced_key -Name "LaunchTo" -Value 1 -Type Dword
 
-    # disable grouping
-    # https://answers.microsoft.com/en-us/windows/forum/all/completely-disable-file-grouping-always-everywhere/ac31a227-f585-4b0a-ab2e-a557828eaec5
-    Remove-Item -Path "$shell_key\BagMRU"  -Force -ErrorAction SilentlyContinue
+    # disable grouping in downloads
+    $downloads_ft = '{885a186e-a440-4ada-812b-db871b942259}'
+    $hklm_ft = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderTypes\$downloads_ft"
+    $hkcu_ft_root = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FolderTypes"
+    $hkcu_ft = "$hkcu_ft_root\$downloads_ft"
+    if (Test-Path -LiteralPath $hklm_ft) {
+        New-Item -Path $hkcu_ft_root -Force | Out-Null
+        Remove-Item -LiteralPath $hkcu_ft -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item -LiteralPath $hklm_ft -Destination $hkcu_ft_root -Recurse -Force
+        Set-ItemProperty -LiteralPath "$hkcu_ft\TopViews\{00000000-0000-0000-0000-000000000000}" -Name "GroupBy" -Value "" -Type String -ErrorAction SilentlyContinue
+    }
+    Remove-Item -Path "$shell_key\Bags\*\Shell\$downloads_ft" -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function win_declutter_taskbar_startmenu() {
