@@ -1306,7 +1306,15 @@ function win_declutter_unused_keyboard_shortcuts() {
 function win_declutter_bell_sounds() {
     log_msg "win_declutter_bell_sounds"
     Set-ItemProperty -Path "HKCU:\AppEvents\Schemes\" "(Default)" -Value ".None"
-    Get-ChildItem -Path 'HKCU:\AppEvents\Schemes\Apps' | Get-ChildItem | Get-ChildItem | Where-Object { $_.PSChildName -eq '.Current' } | Set-ItemProperty -Name '(Default)' -Value '' 
+    Get-ChildItem -Path 'HKCU:\AppEvents\Schemes\Apps' | Get-ChildItem | Get-ChildItem | Where-Object { $_.PSChildName -eq '.Current' } | Set-ItemProperty -Name '(Default)' -Value ''
+    $boot_anim_key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\BootAnimation"
+    if (Test-Path $boot_anim_key) {
+        Set-ItemProperty -Path $boot_anim_key -Name "DisableStartupSound" -Value 1 -Type DWord -ErrorAction SilentlyContinue
+    }
+    $edition_overrides_key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\EditionOverrides"
+    if (Test-Path $edition_overrides_key) {
+        Set-ItemProperty -Path $edition_overrides_key -Name "UserSetting_DisableStartupSound" -Value 1 -Type DWord -ErrorAction SilentlyContinue
+    }
 }
 
 function win_declutter_web_search_and_widgets() {

@@ -153,9 +153,23 @@ class LineEdit(fluentqt.LineEdit):
     pass
 
 
+_ANSI_ESCAPE_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
+    r"|\x9d[^\x07\x9c]*(?:\x07|\x9c)"
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"
+    r"|\x9b[0-?]*[ -/]*[@-~]"
+    r"|\x1b[()][0-9A-Za-z]"
+    r"|\x1b[@-Z\\-_]"
+)
+
+
+def strip_ansi(text):
+    return _ANSI_ESCAPE_RE.sub("", text)
+
+
 class TextEdit(QPlainTextEdit):
     def append(self, message):
-        self.appendPlainText(message)
+        self.appendPlainText(strip_ansi(message))
         sb = self.verticalScrollBar()
         if sb:
             sb.setValue(sb.maximum())
@@ -383,6 +397,37 @@ try {
 }
 Remove-Item -Force $bundle_file -ErrorAction SilentlyContinue
 """.strip()
+
+
+def _clean_restart_env(env=None, meipass=None):
+    cleaned = dict(os.environ if env is None else env)
+    for key in list(cleaned):
+        if key.startswith("_PYI_") or key == "_MEIPASS2":
+            cleaned.pop(key, None)
+    mei = getattr(sys, "_MEIPASS", None) if meipass is None else meipass
+    if mei:
+        mei_norm = os.path.normcase(os.path.normpath(mei))
+        mei_prefix = mei_norm + os.sep
+
+        def _in_mei(p):
+            norm = os.path.normcase(os.path.normpath(p))
+            return norm == mei_norm or norm.startswith(mei_prefix)
+
+        for key in list(cleaned):
+            val = cleaned[key]
+            if not val:
+                continue
+            parts = val.split(os.pathsep)
+            if len(parts) > 1:
+                kept = [p for p in parts if not _in_mei(p)]
+                if len(kept) != len(parts):
+                    if kept:
+                        cleaned[key] = os.pathsep.join(kept)
+                    else:
+                        cleaned.pop(key, None)
+            elif _in_mei(val):
+                cleaned.pop(key, None)
+    return cleaned
 
 
 class MainWindow(fluentqt.Window):
@@ -1136,14 +1181,12 @@ class MainWindow(fluentqt.Window):
             if success:
                 if is_frozen:
                     self.set_busy(False, "Restarting...")
-                    env = os.environ.copy()
-                    env.pop("_MEIPASS2", None)
-                    creation_flags = (
-                        subprocess.DETACHED_PROCESS
-                        if sys.platform == "win32"
-                        and hasattr(subprocess, "DETACHED_PROCESS")
-                        else 0
-                    )
+                    env = _clean_restart_env()
+                    creation_flags = 0
+                    if sys.platform == "win32":
+                        creation_flags = getattr(
+                            subprocess, "DETACHED_PROCESS", 0
+                        ) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
                     subprocess.Popen(
                         [result_str],
                         env=env,

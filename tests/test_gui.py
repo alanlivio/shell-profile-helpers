@@ -21,6 +21,7 @@ from gui.gui import (
     InfoLevel,
     INSTALL_GIT,
     INSTALL_WINGET,
+    _clean_restart_env,
 )
 
 
@@ -122,6 +123,18 @@ class TestGui(unittest.TestCase):
 
         self.window.add_output("Test message 2")
         self.assertIn("Test message 2", self.window.output_box.toPlainText())
+
+        self.window.add_output(
+            "\x1b[00;33mSudo is disabled on this machine. To enable it, go to the "
+            "\x1b]8;;ms-settings:developers\x1b\\Developer Settings page\x1b]8;;\x1b\\"
+            " in the Settings app\x1b[00m"
+        )
+        self.assertIn(
+            "Sudo is disabled on this machine. To enable it, go to the Developer Settings page in the Settings app",
+            self.window.output_box.toPlainText(),
+        )
+        self.assertNotIn("]8;;", self.window.output_box.toPlainText())
+        self.assertNotIn("\x1b", self.window.output_box.toPlainText())
 
         self.window.clear_output()
         self.assertEqual(self.window.output_box.toPlainText().strip(), "")
@@ -538,6 +551,47 @@ class TestGui(unittest.TestCase):
         self.assertEqual(self.window.app_label.text(), "Shell Profile Helpers:")
         self.assertEqual(self.window.btn_update_exe.text(), "Update -> v0.2.0")
         self.assertTrue(self.window.btn_update_exe.isEnabled())
+
+    def test_clean_restart_env_strips_pyinstaller_vars_and_meipass_paths(self):
+        mei = os.path.join("C:", os.sep, "Temp", "_MEI12345")
+        sample = {
+            "_MEIPASS2": mei,
+            "_PYI_ARCHIVE_FILE": r"C:\bin\shell-profile-helpers.exe",
+            "_PYI_APPLICATION_HOME_DIR": mei,
+            "_PYI_PARENT_PROCESS_LEVEL": "1",
+            "_PYI_SPLASH_IPC": "1234",
+            "QT_PLUGIN_PATH": os.path.join(mei, "PySide6", "plugins"),
+            "QML2_IMPORT_PATH": os.path.join(mei, "PySide6", "qml"),
+            "PATH": os.pathsep.join(
+                [
+                    os.path.join(mei, "PySide6"),
+                    os.path.join("C:", os.sep, "Temp", "_MEI123456"),
+                    os.path.join("C:", os.sep, "Windows", "System32"),
+                ]
+            ),
+            "KEEP_ME": "value",
+        }
+        cleaned = _clean_restart_env(sample, meipass=mei)
+        for key in (
+            "_MEIPASS2",
+            "_PYI_ARCHIVE_FILE",
+            "_PYI_APPLICATION_HOME_DIR",
+            "_PYI_PARENT_PROCESS_LEVEL",
+            "_PYI_SPLASH_IPC",
+            "QT_PLUGIN_PATH",
+            "QML2_IMPORT_PATH",
+        ):
+            self.assertNotIn(key, cleaned)
+        self.assertEqual(
+            cleaned["PATH"],
+            os.pathsep.join(
+                [
+                    os.path.join("C:", os.sep, "Temp", "_MEI123456"),
+                    os.path.join("C:", os.sep, "Windows", "System32"),
+                ]
+            ),
+        )
+        self.assertEqual(cleaned["KEEP_ME"], "value")
 
 
 if __name__ == "__main__":
