@@ -25,6 +25,10 @@ if [ -d "$_sph_dir/programs" ]; then
     done
 fi
 
+if [ -r "$_sph_dir/dotfiles/dotfiles.sh" ]; then
+    . "$_sph_dir/dotfiles/dotfiles.sh"
+fi
+
 if [ -r "$_sph_dir/../dotfiles/init.sh" ]; then
     . "$_sph_dir/../dotfiles/init.sh"
 fi

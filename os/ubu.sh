@@ -22,6 +22,9 @@ if [[ "${OSTYPE:-}" == linux* ]]; then
                 git -C "$dotfiles_dir" pull
             fi
         fi
+        if [[ -f "$dotfiles_dir/dotfiles.json" ]] && declare -F dotfiles_apply >/dev/null; then
+            dotfiles_apply "$dotfiles_dir/dotfiles.json"
+        fi
     }
 
     if [[ $- == *i* ]]; then

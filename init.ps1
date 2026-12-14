@@ -34,9 +34,14 @@ if (Test-Path -LiteralPath $_sph_prog_dir -PathType Container) {
     }
 }
 
+$_sph_dotfiles_mod = Join-Path $_sph_dir 'dotfiles/dotfiles.ps1'
+if (Test-Path -LiteralPath $_sph_dotfiles_mod) {
+    . $_sph_dotfiles_mod
+}
+
 $_sph_dotfiles_init = Join-Path (Split-Path -Parent $_sph_dir) 'dotfiles/init.ps1'
 if (Test-Path -LiteralPath $_sph_dotfiles_init) {
     . $_sph_dotfiles_init
 }
 
-Remove-Variable -Name _sph_dir, _sph_os_dir, _sph_prog_dir, _sph_file, _sph_dotfiles_init -ErrorAction SilentlyContinue
+Remove-Variable -Name _sph_dir, _sph_os_dir, _sph_prog_dir, _sph_file, _sph_dotfiles_mod, _sph_dotfiles_init -ErrorAction SilentlyContinue

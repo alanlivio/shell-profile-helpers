@@ -19,6 +19,9 @@ function my_dotfiles() {
             git -C $dotfiles_dir pull
         }
     }
+    if ($dotfiles_dir -and (Test-Path "$dotfiles_dir\dotfiles.json") -and (Get-Command dotfiles_apply -ErrorAction SilentlyContinue)) {
+        dotfiles_apply "$dotfiles_dir\dotfiles.json"
+    }
     explorer_hide_home_dotfiles
 }
 
