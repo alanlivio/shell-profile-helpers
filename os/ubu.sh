@@ -37,6 +37,154 @@ if [[ "${OSTYPE:-}" == linux* ]]; then
         alias ubu_gpu_list="lspci -nn | grep -E 'VGA|Display'"
     fi
 
+    os_info() {
+        local os_name="" kernel_ver=""
+        if [[ -r /etc/os-release ]]; then
+            os_name="$(awk -F= '/^PRETTY_NAME=/{gsub(/^"|"$/,"",$2); print $2; exit}' /etc/os-release)"
+        fi
+        [[ -z "$os_name" ]] && os_name="$(uname -s)"
+        kernel_ver="$(uname -r)"
+        if [[ -n "${WSL_DISTRO_NAME:-}" ]] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+            os_name="${os_name} (WSL, ${kernel_ver})"
+        else
+            os_name="${os_name} (${kernel_ver})"
+        fi
+
+        local cpu_name=""
+        cpu_name="$(awk -F': ' '/^model name/{gsub(/[[:space:]]+/," ",$2); print $2; exit}' /proc/cpuinfo 2>/dev/null)"
+        if [[ -z "$cpu_name" ]] && command -v lscpu >/dev/null 2>&1; then
+            cpu_name="$(lscpu | awk -F': +' '/^Model name:/{print $2; exit}')"
+        fi
+        [[ -z "$cpu_name" ]] && cpu_name="$(uname -m)"
+
+        local ram_str="N/A"
+        if [[ -r /proc/meminfo ]]; then
+            ram_str="$(awk '
+                /^MemTotal:/ { tot = $2 }
+                END {
+                    if (tot > 0) printf "%.1f GB", tot / 1048576.0
+                    else printf "N/A"
+                }
+            ' /proc/meminfo)"
+        fi
+
+        printf '%-11s%s\n' "OS:" "$os_name"
+        printf '%-11s%s\n' "CPU:" "$cpu_name"
+        printf '%-11s%s\n' "RAM:" "$ram_str"
+
+        local gpu_names=() gpu_mems=()
+        local nv_bin=""
+        if command -v nvidia-smi >/dev/null 2>&1; then
+            nv_bin="nvidia-smi"
+        elif [[ -x /usr/lib/wsl/lib/nvidia-smi ]]; then
+            nv_bin="/usr/lib/wsl/lib/nvidia-smi"
+        fi
+
+        if [[ -n "$nv_bin" ]]; then
+            local gname gtot gmem
+            while IFS=',' read -r gname gtot; do
+                gname="$(printf '%s' "$gname" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+                gtot="$(printf '%s' "$gtot" | tr -d '[:space:]')"
+                [[ -z "$gname" ]] && continue
+                gmem="$(awk -v t="$gtot" 'BEGIN {
+                    if (t + 0 > 0) printf "%.1f GB", (t + 0) / 1024.0
+                    else printf "Shared"
+                }')"
+                gpu_names+=("$gname")
+                gpu_mems+=("$gmem")
+            done < <("$nv_bin" --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null)
+        fi
+
+        if [[ ${#gpu_names[@]} -eq 0 ]]; then
+            local card vram_file vram_bytes slot pci_desc
+            for vram_file in /sys/class/drm/card[0-9]*/device/mem_info_vram_total; do
+                [[ -r "$vram_file" ]] || continue
+                card="${vram_file%/mem_info_vram_total}"
+                vram_bytes="$(cat "$vram_file" 2>/dev/null || echo 0)"
+                [[ "$vram_bytes" =~ ^[0-9]+$ && "$vram_bytes" -gt 0 ]] || continue
+                pci_desc="DRM GPU"
+                if [[ -L "$card" ]] && command -v lspci >/dev/null 2>&1; then
+                    slot="$(basename "$(readlink -f "$card")")"
+                    slot="${slot#0000:}"
+                    pci_desc="$(lspci -s "$slot" 2>/dev/null | sed 's/^[^ ]* [^:]*: //')"
+                fi
+                gpu_names+=("${pci_desc:-DRM GPU}")
+                gpu_mems+=("$(awk -v t="$vram_bytes" 'BEGIN {
+                    if (t + 0 > 0) printf "%.1f GB", (t + 0) / 1073741824.0
+                    else printf "Shared"
+                }')")
+            done
+        fi
+
+        if [[ ${#gpu_names[@]} -eq 0 ]] && command -v lspci >/dev/null 2>&1; then
+            local lspci_line
+            while IFS= read -r lspci_line; do
+                [[ -z "$lspci_line" ]] && continue
+                gpu_names+=("$(printf '%s' "$lspci_line" | sed 's/^[^ ]* [^:]*: //')")
+                gpu_mems+=("Shared")
+            done < <(lspci 2>/dev/null | grep -E 'VGA compatible controller|3D controller|Display controller')
+        fi
+
+        if [[ ${#gpu_names[@]} -eq 0 && -x /mnt/c/Windows/System32/reg.exe ]]; then
+            local reg_exe="/mnt/c/Windows/System32/reg.exe"
+            local seen_keys="|" reg_line vpath hk_path sub_out ddesc qw_hex qw_bytes
+            local ded_names=() ded_mems=() shr_names=() shr_mems=()
+            while IFS= read -r reg_line; do
+                reg_line="${reg_line%$'\r'}"
+                [[ "$reg_line" == *"\\Device\\Video"*"REG_SZ"* ]] || continue
+                vpath="${reg_line##*REG_SZ}"
+                vpath="$(printf '%s' "$vpath" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+                [[ "${vpath,,}" == *"\\control\\video\\"* ]] || continue
+                local vpath_rel="${vpath#*[Mm][Aa][Cc][Hh][Ii][Nn][Ee]\\}"
+                hk_path="HKLM\\${vpath_rel%\\*}"
+                [[ "$seen_keys" == *"|${hk_path,,}|"* ]] && continue
+                seen_keys="${seen_keys}${hk_path,,}|"
+
+                sub_out="$("$reg_exe" query "${hk_path}\\0000" 2>/dev/null | tr -d '\r' || true)"
+                [[ -n "$sub_out" ]] || continue
+                ddesc="$(printf '%s\n' "$sub_out" | awk '/^[[:space:]]+DriverDesc[[:space:]]+REG_SZ[[:space:]]+/{sub(/^[[:space:]]+DriverDesc[[:space:]]+REG_SZ[[:space:]]+/,""); print; exit}')"
+                [[ -n "$ddesc" ]] || continue
+                qw_hex="$(printf '%s\n' "$sub_out" | awk '/^[[:space:]]+HardwareInformation\.qwMemorySize[[:space:]]+REG_QWORD[[:space:]]+/{print $NF; exit}')"
+                qw_bytes=0
+                if [[ "$qw_hex" =~ ^0x[0-9a-fA-F]+$ ]]; then
+                    qw_bytes=$((qw_hex))
+                fi
+                if [[ "$qw_bytes" -gt 0 ]]; then
+                    ded_names+=("$ddesc")
+                    ded_mems+=("$(awk -v b="$qw_bytes" 'BEGIN { printf "%.1f GB", (b + 0) / 1073741824.0 }')")
+                else
+                    shr_names+=("$ddesc")
+                    shr_mems+=("Shared")
+                fi
+            done < <("$reg_exe" query 'HKLM\HARDWARE\DEVICEMAP\VIDEO' 2>/dev/null)
+
+            if [[ ${#ded_names[@]} -gt 0 ]]; then
+                gpu_names=("${ded_names[@]}")
+                gpu_mems=("${ded_mems[@]}")
+            elif [[ ${#shr_names[@]} -gt 0 ]]; then
+                gpu_names=("${shr_names[@]}")
+                gpu_mems=("${shr_mems[@]}")
+            fi
+        fi
+
+        if [[ ${#gpu_names[@]} -eq 0 ]]; then
+            printf '%-11s%s\n' "GPU:" "N/A"
+            printf '%-11s%s\n' "GPU MEM:" "N/A"
+            return 0
+        fi
+
+        local i total_gpus=${#gpu_names[@]} idx_label=""
+        for ((i = 0; i < total_gpus; i++)); do
+            if [[ $total_gpus -gt 1 ]]; then
+                idx_label=" $((i + 1))"
+            else
+                idx_label=""
+            fi
+            printf '%-11s%s\n' "GPU${idx_label}:" "${gpu_names[$i]}"
+            printf '%-11s%s\n' "GPU${idx_label} MEM:" "${gpu_mems[$i]}"
+        done
+    }
+
     apt_upgrade() {
         log_msg "apt update and upgrade"
         sudo apt update

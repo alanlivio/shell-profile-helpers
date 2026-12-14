@@ -132,6 +132,98 @@ function du_folder_list_sorted_by_size {
     du.exe -ahd 1 | sort.exe -h
 }
 
+function os_info() {
+    Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
+    $ci = New-Object Microsoft.VisualBasic.Devices.ComputerInfo -ErrorAction SilentlyContinue
+
+    $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $prodName = if ($ci -and $ci.OSFullName) {
+        $ci.OSFullName.Trim()
+    } elseif ($cv.ProductName) {
+        $p = [string]$cv.ProductName
+        $b = 0
+        [void][int]::TryParse([string]$cv.CurrentBuildNumber, [ref]$b)
+        if ($b -ge 22000) { $p = $p -replace '^Windows 10\b', 'Windows 11' }
+        if ($p -notmatch '^Microsoft\b') { "Microsoft $p" } else { $p }
+    } else {
+        'Microsoft Windows'
+    }
+    $dispVer = if ($cv.DisplayVersion) { " $($cv.DisplayVersion)" } else { '' }
+    $ubr = if ($null -ne $cv.UBR) { ".$($cv.UBR)" } else { '' }
+    $osStr = "${prodName}${dispVer} (Build $($cv.CurrentBuildNumber)${ubr})"
+
+    $cpuReg = Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction SilentlyContinue
+    $cpuStr = if ($cpuReg -and $cpuReg.ProcessorNameString) { ($cpuReg.ProcessorNameString -replace '\s+', ' ').Trim() } else { 'Unknown' }
+
+    $ramStr = if ($ci -and $ci.TotalPhysicalMemory -gt 0) {
+        '{0:N1} GB' -f ([double]$ci.TotalPhysicalMemory / 1GB)
+    } else {
+        'N/A'
+    }
+
+    Write-Host ("{0}{1}" -f 'OS:'.PadRight(11), $osStr)
+    Write-Host ("{0}{1}" -f 'CPU:'.PadRight(11), $cpuStr)
+    Write-Host ("{0}{1}" -f 'RAM:'.PadRight(11), $ramStr)
+
+    $gpuEntries = New-Object System.Collections.Generic.List[object]
+    $seenNames = @{}
+    $devMap = Get-ItemProperty 'HKLM:\HARDWARE\DEVICEMAP\VIDEO' -ErrorAction SilentlyContinue
+    $seenAdapterRoots = @{}
+    if ($devMap) {
+        foreach ($prop in $devMap.PSObject.Properties) {
+            if ($prop.Name -notlike '\Device\Video*') { continue }
+            $rawTarget = [string]$prop.Value
+            if ($rawTarget -notmatch '(?i)^\\Registry\\Machine\\(System\\CurrentControlSet\\Control\\Video\\\{[^}]+\})\\') {
+                continue
+            }
+            $adapterRoot = "HKLM:\$($Matches[1])"
+            $rootKey = $adapterRoot.ToLowerInvariant()
+            if ($seenAdapterRoots.ContainsKey($rootKey)) { continue }
+            $seenAdapterRoots[$rootKey] = $true
+
+            $subKey = "$adapterRoot\0000"
+            if (-not (Test-Path -LiteralPath $subKey)) { continue }
+            $info = Get-ItemProperty -LiteralPath $subKey -ErrorAction SilentlyContinue
+            if (-not $info -or -not $info.DriverDesc) { continue }
+            $gName = ([string]$info.DriverDesc).Trim()
+            if (-not $gName -or $gName -match '^Microsoft (Basic|Remote) Display') { continue }
+            $nameKey = $gName.ToLowerInvariant()
+            if ($seenNames.ContainsKey($nameKey)) { continue }
+            $seenNames[$nameKey] = $true
+
+            $qw = $info.'HardwareInformation.qwMemorySize'
+            $bytes = 0L
+            if ($qw -is [byte[]] -and $qw.Length -ge 8) {
+                $bytes = [BitConverter]::ToInt64($qw, 0)
+            } elseif ($null -ne $qw) {
+                [void][int64]::TryParse([string]$qw, [ref]$bytes)
+            }
+            if ($bytes -gt 0) {
+                $memStr = ('{0:N1} GB' -f ($bytes / 1GB))
+                $gpuEntries.Add([PSCustomObject]@{ Name = $gName; Mem = $memStr; Dedicated = $true })
+            } else {
+                $gpuEntries.Add([PSCustomObject]@{ Name = $gName; Mem = 'Shared'; Dedicated = $false })
+            }
+        }
+    }
+
+    if ($gpuEntries.Count -eq 0) {
+        Write-Host ("{0}N/A" -f 'GPU:'.PadRight(11))
+        Write-Host ("{0}N/A" -f 'GPU MEM:'.PadRight(11))
+        return
+    }
+
+    $dedicated = @($gpuEntries | Where-Object { $_.Dedicated })
+    $ordered = @(if ($dedicated.Count -gt 0) { $dedicated } else { $gpuEntries })
+    for ($i = 0; $i -lt $ordered.Count; $i++) {
+        $idxLabel = if ($ordered.Count -gt 1) { " $($i + 1)" } else { '' }
+        $gpuLabel = ("GPU{0}:" -f $idxLabel).PadRight(11)
+        $memLabel = ("GPU{0} MEM:" -f $idxLabel).PadRight(11)
+        Write-Host ("{0}{1}" -f $gpuLabel, $ordered[$i].Name)
+        Write-Host ("{0}{1}" -f $memLabel, $ordered[$i].Mem)
+    }
+}
+
 
 # -- wsl --
 
