@@ -30,7 +30,7 @@ class TestDotfilesNative(unittest.TestCase):
         self.ps1_path = os.path.join(self.root_dir, "dotfiles", "dotfiles.ps1")
         self.sh_path = os.path.join(self.root_dir, "dotfiles", "dotfiles.sh")
 
-    def _run_ps(self, script_body: str, env: dict):
+    def _run_ps(self, script_body: str, env: dict, cwd: str | None = None):
         ps = _get_powershell()
         full_cmd = (
             "function log_error { Write-Error ($args -join ' ') -ErrorAction Continue }; "
@@ -43,6 +43,7 @@ class TestDotfilesNative(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
+            cwd=cwd,
         )
 
     def _run_bash(self, script_body: str, env: dict):
@@ -70,8 +71,10 @@ class TestDotfilesNative(unittest.TestCase):
             dotfiles_dir = os.path.join(real_tmp, "dotfiles")
             home_dir = os.path.join(real_tmp, "home")
             appdata_dir = os.path.join(home_dir, "AppData", "Roaming")
+            localappdata_dir = os.path.join(home_dir, "AppData", "Local")
             os.makedirs(os.path.join(dotfiles_dir, "vscode"))
             os.makedirs(appdata_dir)
+            os.makedirs(localappdata_dir)
 
             with open(os.path.join(dotfiles_dir, ".gitconfig"), "w", encoding="utf-8") as fp:
                 fp.write("[user]\nname = Test\n")
@@ -95,15 +98,17 @@ class TestDotfilesNative(unittest.TestCase):
                 )
 
             env = os.environ.copy()
+            env.pop("HOME", None)
             env["USERPROFILE"] = home_dir
-            env["HOME"] = home_dir
             env["APPDATA"] = appdata_dir
+            env["LOCALAPPDATA"] = localappdata_dir
+            env["PSModuleAnalysisCachePath"] = os.path.join(localappdata_dir, "ModuleAnalysisCache")
             env["DOTFILES"] = dotfiles_dir
 
-            r_apply = self._run_ps(f"dotfiles_apply '{manifest}'", env)
+            r_apply = self._run_ps(f"dotfiles_apply '{manifest}'", env, cwd=real_tmp)
             self.assertEqual(r_apply.returncode, 0, r_apply.stderr + r_apply.stdout)
 
-            r_status = self._run_ps(f"dotfiles_status '{manifest}'", env)
+            r_status = self._run_ps(f"dotfiles_status '{manifest}'", env, cwd=real_tmp)
             self.assertEqual(r_status.returncode, 0, r_status.stderr + r_status.stdout)
             self.assertIn("[OK", r_status.stdout)
 
@@ -112,11 +117,11 @@ class TestDotfilesNative(unittest.TestCase):
             with open(dst_git, "w", encoding="utf-8") as fp:
                 fp.write("diverged local file\n")
 
-            r_broken = self._run_ps(f"dotfiles_status '{manifest}'", env)
+            r_broken = self._run_ps(f"dotfiles_status '{manifest}'", env, cwd=real_tmp)
             self.assertEqual(r_broken.returncode, 1)
             self.assertIn("BROKEN-HLINK", r_broken.stdout)
 
-            r_fix = self._run_ps(f"dotfiles_apply '{manifest}'", env)
+            r_fix = self._run_ps(f"dotfiles_apply '{manifest}'", env, cwd=real_tmp)
             self.assertEqual(r_fix.returncode, 0)
             self.assertTrue(os.path.isfile(dst_git + ".bak"))
 
@@ -125,15 +130,52 @@ class TestDotfilesNative(unittest.TestCase):
             with open(os.path.join(demo_dir, "cfg.json"), "w", encoding="utf-8") as fp:
                 fp.write("{}\n")
 
-            r_save = self._run_ps(f"dotfiles_save '{demo_dir}' --to demoapp --manifest '{manifest}'", env)
+            r_save = self._run_ps(f"dotfiles_save '{demo_dir}' --to demoapp --manifest '{manifest}'", env, cwd=real_tmp)
             self.assertEqual(r_save.returncode, 0, r_save.stderr + r_save.stdout)
             self.assertTrue(os.path.isfile(os.path.join(dotfiles_dir, "demoapp", "cfg.json")))
             self.assertTrue(os.path.isjunction(demo_dir))
 
+            ssh_dir = os.path.join(home_dir, ".ssh")
+            os.makedirs(ssh_dir, exist_ok=True)
+            with open(os.path.join(ssh_dir, "id_rsa"), "w", encoding="utf-8") as fp:
+                fp.write("PRIVATE-KEY-TEST\n")
+            with open(os.path.join(ssh_dir, "id_rsa.pub"), "w", encoding="utf-8") as fp:
+                fp.write("PUBLIC-KEY-TEST\n")
+            with open(os.path.join(ssh_dir, "config"), "w", encoding="utf-8") as fp:
+                fp.write("Host keepme\n")
+
+            r_gpg_save = self._run_ps(
+                f"dotfiles_save '{ssh_dir}' --to ssh-backup.tar.gz.gpg --method gpg --passphrase testpw --manifest '{manifest}'",
+                env,
+                cwd=real_tmp,
+            )
+            self.assertEqual(r_gpg_save.returncode, 0, r_gpg_save.stderr + r_gpg_save.stdout)
+            gpg_archive = os.path.join(dotfiles_dir, "ssh-backup.tar.gz.gpg")
+            self.assertTrue(os.path.isfile(gpg_archive))
+            self.assertEqual(self._run_ps(f"dotfiles_status '{manifest}'", env, cwd=real_tmp).returncode, 0)
+
+            old_ts = os.path.getmtime(gpg_archive) - 120
+            os.utime(os.path.join(ssh_dir, "id_rsa"), (old_ts, old_ts))
+            with open(os.path.join(ssh_dir, "id_rsa"), "w", encoding="utf-8") as fp:
+                fp.write("STALE\n")
+            os.utime(os.path.join(ssh_dir, "id_rsa"), (old_ts, old_ts))
+
+            r_drift = self._run_ps(f"dotfiles_status '{manifest}'", env, cwd=real_tmp)
+            self.assertEqual(r_drift.returncode, 1)
+            self.assertIn("date differs on id_rsa", r_drift.stdout)
+
+            r_extract = self._run_ps(f"dotfiles_apply '{manifest}' --yes --passphrase testpw", env, cwd=real_tmp)
+            self.assertEqual(r_extract.returncode, 0, r_extract.stderr + r_extract.stdout)
+            with open(os.path.join(ssh_dir, "id_rsa"), "r", encoding="utf-8") as fp:
+                self.assertEqual(fp.read(), "PRIVATE-KEY-TEST\n")
+            with open(os.path.join(ssh_dir, "config"), "r", encoding="utf-8") as fp:
+                self.assertEqual(fp.read(), "Host keepme\n")
+            self.assertEqual(self._run_ps(f"dotfiles_status '{manifest}'", env, cwd=real_tmp).returncode, 0)
+
             bad_manifest = os.path.join(real_tmp, "bad.json")
             with open(bad_manifest, "w", encoding="utf-8") as fp:
                 json.dump({"posix": {"symlink": {"~/.a": "a"}}}, fp)
-            r_bad = self._run_ps(f"dotfiles_status '{bad_manifest}'", env)
+            r_bad = self._run_ps(f"dotfiles_status '{bad_manifest}'", env, cwd=real_tmp)
             self.assertNotEqual(r_bad.returncode, 0)
 
     @unittest.skipIf(os.name == "nt", "POSIX Bash dotfiles tests")
@@ -192,6 +234,41 @@ class TestDotfilesNative(unittest.TestCase):
             self.assertEqual(r_save.returncode, 0, r_save.stderr + r_save.stdout)
             self.assertTrue(os.path.islink(ssh_cfg))
             self.assertTrue(os.path.isfile(os.path.join(dotfiles_dir, "ssh", "config")))
+
+            ssh_dir = os.path.join(home_dir, ".ssh")
+            id_priv = os.path.join(ssh_dir, "id_rsa")
+            id_pub = os.path.join(ssh_dir, "id_rsa.pub")
+            with open(id_priv, "w", encoding="utf-8") as fp:
+                fp.write("WSL-PRIV-KEY\n")
+            with open(id_pub, "w", encoding="utf-8") as fp:
+                fp.write("WSL-PUB-KEY\n")
+
+            r_gpg_save = self._run_bash(
+                f'dotfiles_save "{ssh_dir}" --to ssh-backup.tar.gz.gpg --method gpg --passphrase testpw --manifest "{manifest}"',
+                env,
+            )
+            self.assertEqual(r_gpg_save.returncode, 0, r_gpg_save.stderr + r_gpg_save.stdout)
+            gpg_archive = os.path.join(dotfiles_dir, "ssh-backup.tar.gz.gpg")
+            self.assertTrue(os.path.isfile(gpg_archive))
+            self.assertEqual(self._run_bash(f'dotfiles_status "{manifest}"', env).returncode, 0)
+
+            old_ts = os.path.getmtime(gpg_archive) - 120
+            with open(id_priv, "w", encoding="utf-8") as fp:
+                fp.write("STALE-WSL\n")
+            os.utime(id_priv, (old_ts, old_ts))
+
+            r_drift = self._run_bash(f'dotfiles_status "{manifest}"', env)
+            self.assertEqual(r_drift.returncode, 1)
+            self.assertIn("date differs on id_rsa", r_drift.stdout)
+
+            r_extract = self._run_bash(f'dotfiles_apply "{manifest}" --yes --passphrase testpw', env)
+            self.assertEqual(r_extract.returncode, 0, r_extract.stderr + r_extract.stdout)
+            with open(id_priv, "r", encoding="utf-8") as fp:
+                self.assertEqual(fp.read(), "WSL-PRIV-KEY\n")
+            self.assertEqual(os.stat(id_priv).st_mode & 0o777, 0o600)
+            self.assertEqual(os.stat(id_pub).st_mode & 0o777, 0o644)
+            self.assertTrue(os.path.islink(ssh_cfg))
+            self.assertEqual(self._run_bash(f'dotfiles_status "{manifest}"', env).returncode, 0)
 
             bad_manifest = os.path.join(tmp, "bad.json")
             with open(bad_manifest, "w", encoding="utf-8") as fp:
