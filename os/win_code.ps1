@@ -234,3 +234,42 @@ function antigravity_ide_fix_menu_start {
     $sc.Arguments = "--no-sandbox"
     $sc.Save()
 }
+
+function antigravity_ide_shortcut_default_open_wsl {
+    param(
+        [string]$distro = "",
+        [string]$folder_path = ""
+    )
+    if ([string]::IsNullOrWhiteSpace($distro)) {
+        if (Get-Command wsl_get_default -ErrorAction SilentlyContinue) {
+            $distro = (wsl_get_default | Select-Object -First 1)
+        }
+        if ([string]::IsNullOrWhiteSpace($distro)) {
+            $distro = "Ubuntu"
+        }
+    }
+    $wsl_arg = if (-not [string]::IsNullOrWhiteSpace($folder_path)) {
+        $linux_path = if ($folder_path.StartsWith('/')) { $folder_path } else { "/$folder_path" }
+        "--folder-uri vscode-remote://wsl+$distro$linux_path"
+    } else {
+        "--remote wsl+$distro"
+    }
+    $shortcut_paths = @(
+        "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Antigravity IDE\Antigravity IDE.lnk",
+        "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Antigravity IDE.lnk",
+        "$env:USERPROFILE\Desktop\Antigravity IDE.lnk"
+    )
+    $sh = New-Object -ComObject WScript.Shell
+    foreach ($shortcut_path in $shortcut_paths) {
+        if (-not (Test-Path -LiteralPath $shortcut_path)) {
+            continue
+        }
+        $sc = $sh.CreateShortcut($shortcut_path)
+        $clean_args = ($sc.Arguments -replace '(?:^|\s)--remote\s+wsl\+[^\s]+', '' -replace '(?:^|\s)--folder-uri\s+"?vscode-remote://wsl\+[^\s"]+"?', '').Trim()
+        $new_args = if ($clean_args) { "$clean_args $wsl_arg" } else { $wsl_arg }
+        if ($sc.Arguments -ne $new_args) {
+            $sc.Arguments = $new_args
+            $sc.Save()
+        }
+    }
+}
