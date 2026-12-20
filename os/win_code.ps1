@@ -229,10 +229,18 @@ function antigravity_ide_win_modern_context_menu_remove {
 }
 
 function antigravity_ide_fix_menu_start {
+    $shortcut_path = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Antigravity IDE\Antigravity IDE.lnk"
+    if (-not (Test-Path -LiteralPath $shortcut_path)) {
+        return
+    }
     $sh = New-Object -ComObject WScript.Shell
-    $sc = $sh.CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Antigravity IDE\Antigravity IDE.lnk")
-    $sc.Arguments = "--no-sandbox"
-    $sc.Save()
+    $sc = $sh.CreateShortcut($shortcut_path)
+    $clean_args = ($sc.Arguments -replace '(?:^|\s)--no-sandbox(?=\s|$)', '').Trim()
+    $new_args = if ($clean_args) { "--no-sandbox $clean_args" } else { "--no-sandbox" }
+    if ($sc.Arguments -ne $new_args) {
+        $sc.Arguments = $new_args
+        $sc.Save()
+    }
 }
 
 function antigravity_ide_shortcut_default_open_wsl {
