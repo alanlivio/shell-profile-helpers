@@ -416,9 +416,8 @@ EOF
 
         _wsl_alias_exe() {
             local name="$1" found="$2" quoted=""
-            [[ -x "$found" ]] || found="$(command -v "${name}.exe" 2>/dev/null || true)"
-            [[ -x "$found" ]] || found="$(find /mnt/c/Windows -maxdepth 3 -iname "${name}.exe" -type f 2>/dev/null | head -n 1)"
-            [[ -x "$found" ]] || return 1
+            [[ -f "$found" ]] || found="$(command -v "${name}.exe" 2>/dev/null || true)"
+            [[ -f "$found" ]] || return 1
             printf -v quoted '%q' "$found"
             eval "alias ${name}=$quoted ${name}.exe=$quoted"
         }
