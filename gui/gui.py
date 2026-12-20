@@ -37,7 +37,7 @@ import fluentqt
 def get_resource_dir() -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
-        for sub in ("gui/resources", "resources"):
+        for sub in ("gui/assets", "assets"):
             p = Path(meipass) / sub
             if p.is_dir():
                 return p
@@ -45,10 +45,10 @@ def get_resource_dir() -> Path:
         Path(__file__).resolve().parent,
         Path(sys.executable).resolve().parent,
     ):
-        p = base / "resources"
+        p = base / "assets"
         if p.is_dir():
             return p
-    return Path(__file__).resolve().parent / "resources"
+    return Path(__file__).resolve().parent / "assets"
 
 
 def get_app_icon() -> QIcon:
@@ -57,14 +57,14 @@ def get_app_icon() -> QIcon:
     if meipass:
         dirs.extend(
             [
-                Path(meipass) / "gui" / "resources",
-                Path(meipass) / "resources",
+                Path(meipass) / "gui" / "assets",
+                Path(meipass) / "assets",
             ]
         )
     dirs.extend(
         [
-            Path(__file__).resolve().parent / "resources",
-            Path(sys.executable).resolve().parent / "resources",
+            Path(__file__).resolve().parent / "assets",
+            Path(sys.executable).resolve().parent / "assets",
         ]
     )
 

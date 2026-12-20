@@ -27,7 +27,7 @@ where = ["."]
 include = ["gui*"]
 
 [tool.setuptools.package-data]
-gui = ["resources/*"]
+gui = ["assets/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "gui.version.__version__" }

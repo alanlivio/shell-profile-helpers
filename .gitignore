@@ -176,5 +176,5 @@ pyrightconfig.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python
 
-gui/resources/*
-!gui/resources/.gitkeep
+gui/assets/*
+!gui/assets/.gitkeep

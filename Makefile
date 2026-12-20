@@ -25,17 +25,17 @@ run-gui:
 	python -m gui
 
 clean:
-	rm -rf dist build ./*.egg-info ./*.spec gui/resources/icon.ico gui/resources/icon.png gui/resources/icon.svg
+	rm -rf dist build ./*.egg-info ./*.spec gui/assets/icon.ico gui/assets/icon.png gui/assets/icon.svg
 
 D2 ?= d2
 
-icons: gui/resources/icon.ico
+icons: gui/assets/icon.ico
 
-gui/resources/icon.ico: gui/icon.d2
-	$(D2) --pad 0 gui/icon.d2 gui/resources/icon.svg
-	node -e "const fs=require('fs'),p='gui/resources/icon.svg';let s=fs.readFileSync(p,'utf8').replace(/font-family: [^;]+;/,'font-family: Consolas, monospace; font-weight: 900;').replace(/x=.64. y=.[0-9.]+./,'x=\x220\x22 y=\x2219.5\x22 transform=\x22translate(64,64) scale(1.10,2.25)\x22');fs.writeFileSync(p,s);"
-	npx --yes sharp-cli -i gui/resources/icon.svg -o gui/resources/icon.png resize 256 256
-	npx --yes icon-gen -i gui/resources/icon.svg -o gui/resources --ico --ico-name icon -r
+gui/assets/icon.ico: gui/icon.d2
+	$(D2) --pad 0 gui/icon.d2 gui/assets/icon.svg
+	node -e "const fs=require('fs'),p='gui/assets/icon.svg';let s=fs.readFileSync(p,'utf8').replace(/font-family: [^;]+;/,'font-family: Consolas, monospace; font-weight: 900;').replace(/x=.64. y=.[0-9.]+./,'x=\x220\x22 y=\x2219.5\x22 transform=\x22translate(64,64) scale(1.10,2.25)\x22');fs.writeFileSync(p,s);"
+	npx --yes sharp-cli -i gui/assets/icon.svg -o gui/assets/icon.png resize 256 256
+	npx --yes icon-gen -i gui/assets/icon.svg -o gui/assets --ico --ico-name icon -r
 
 docs:
 	$(D2) --pad 0 docs/bash_flow.d2 docs/bash_flow.svg
@@ -43,7 +43,7 @@ docs:
 
 gui: dist/shell-profile-helpers.exe
 
-dist/shell-profile-helpers.exe: gui/resources/icon.ico $(wildcard gui/*.py) packaging/build_exe.py
+dist/shell-profile-helpers.exe: gui/assets/icon.ico $(wildcard gui/*.py) packaging/build_exe.py
 	python packaging/build_exe.py
 
 VERSION ?= $(shell python -c "from gui.version import __version__; print(__version__)")
@@ -53,5 +53,5 @@ publish-gui: dist/shell-profile-helpers.exe
 	sha256sum dist/shell-profile-helpers.exe
 	gh release upload v$(VERSION) dist/shell-profile-helpers.exe --clobber || gh release create v$(VERSION) dist/shell-profile-helpers.exe --generate-notes
 
-test: gui/resources/icon.ico
+test: gui/assets/icon.ico
 	python -m unittest discover -s tests

@@ -1091,7 +1091,7 @@ function win_modern_context_menu_add {
     Copy-Item ([System.IO.Path]::Combine($shellExtDir, "ShellProfileHelpersShellExt.def")) $defPath -Force
 
     $pkgLogo = [System.IO.Path]::Combine($pkgDir, "logo.png")
-    $repoIcon = [System.IO.Path]::Combine($baseRepoDir, "gui\resources\icon.png")
+    $repoIcon = [System.IO.Path]::Combine($baseRepoDir, "gui\assets\icon.png")
     if ((Test-Path $repoIcon) -and -not (Test-Path $pkgLogo)) {
         Copy-Item $repoIcon $pkgLogo -Force
     }

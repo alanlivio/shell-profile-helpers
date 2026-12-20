@@ -56,11 +56,11 @@ def main():
         "--paths",
         str(root_dir),
         "--add-data",
-        f"{root_dir / 'gui' / 'resources' / 'icon.ico'}:gui/resources",
+        f"{root_dir / 'gui' / 'assets' / 'icon.ico'}:gui/assets",
         "--add-data",
         f"{fluentqt_dir / '_icon_aliases.json'}:fluentqt",
         "--icon",
-        str(root_dir / "gui" / "resources" / "icon.ico"),
+        str(root_dir / "gui" / "assets" / "icon.ico"),
         "--name",
         "shell-profile-helpers",
     ]
