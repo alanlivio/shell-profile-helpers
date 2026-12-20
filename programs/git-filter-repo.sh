@@ -56,17 +56,6 @@ git_filter_repo_user_rename_to_current() {
     fi
 }
 
-git_filter_repo_user_rename_as_mailmap() {
-    if [[ -z "${1:-}" ]]; then
-        log_error "Usage: ${FUNCNAME[0]} <mailmap>"
-        return 1
-    fi
-    _git_filter_repo_save_origin_and_branch
-    if git-filter-repo --mailmap "$1" --force; then
-        _git_filter_repo_push
-    fi
-}
-
 git_filter_repo_delete_file_bigger_than_50M() {
     _git_filter_repo_save_origin_and_branch
     if git-filter-repo --strip-blobs-bigger-than 50M --force; then
